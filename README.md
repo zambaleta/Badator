@@ -10,6 +10,12 @@ Badator reúne las próximas llegadas del **tranvía de Bilbao**, **Bizkaibus**,
 - Actualización automática, fecha de la muestra oficial y aviso al quedar obsoleta. Si se pierde la conexión, la consulta ya cargada conserva el horario en memoria.
 - Interfaz adaptable con controles nativos, búsqueda sin tildes y navegación por teclado.
 
+## Favoritos y enlaces
+
+Selecciona el modo y la parada. Puedes elegir **Todas las líneas** o una línea concreta y dejar **Todos los destinos** o acotar la consulta a un destino. Badator combina las próximas llegadas de las líneas que sirven la parada y muestra a qué línea pertenece cada una.
+
+Pulsa **Guardar favorito** para tener la consulta en la sección **Favoritos** de la portada. El navegador guarda la lista localmente y cada consulta abre los horarios vigentes. Pulsa **Copiar enlace** para abrir esa misma selección en otro navegador o guardarla como marcador. El enlace contiene los identificadores de la consulta seleccionada. Cada navegador mantiene su propia lista y borrar los datos del sitio elimina sus favoritos.
+
 ## Ejecución local
 
 Requiere Python 3.11 o posterior con datos de zona horaria IANA, Node.js 20 o posterior para las pruebas y un navegador actual. La primera compilación descarga los GTFS oficiales y consulta los feeds dinámicos.
@@ -36,7 +42,7 @@ node --test tests/*.test.mjs
 | `tests/` | Verifica el calendario, excepciones, medianoche, cambios de hora, caducidad y coincidencia de actualizaciones y alertas. |
 | `.github/workflows/pages.yml` | Ejecuta las pruebas, actualiza datos y publica el sitio. |
 
-El navegador descarga el catálogo y el horario de la línea elegida. Los horarios se conservan en caché durante la sesión. Las muestras dinámicas se revalidan como máximo una vez cada 30 segundos por operador mientras la pestaña está visible. El navegador usa la hora de creación de la fuente para decidir si la muestra es reciente.
+El navegador descarga el catálogo y el horario de la línea elegida. En la vista conjunta, usa un índice ligero de paradas para descargar solo los horarios de las líneas que sirven la parada elegida. Los horarios se conservan en caché durante la sesión. Las muestras dinámicas se revalidan como máximo una vez cada 30 segundos por operador mientras la pestaña está visible. El navegador usa la hora de creación de la fuente para decidir si la muestra es reciente.
 
 GitHub Actions recupera los horarios de la caché diaria y publica las muestras dinámicas cada cinco minutos nominales. Si falla la actualización del GTFS, puede reutilizar la última compilación recuperable y deja constancia del fallo. Si una muestra dinámica falla, el sitio se publica en modo degradado y la ejecución emite un error. Los datos generados se publican como artefacto de Pages.
 

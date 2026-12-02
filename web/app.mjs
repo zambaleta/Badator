@@ -1,4 +1,5 @@
 import { MAX_TRIP_AGE, arrivalClock, dayKey, fresh, relevantAlerts, upcoming } from './arrivals.mjs';
+import { ALL_LINES, FAVORITES_KEY, MODE_NAMES, parseFavorites, queryKey, queryUrl, readQuery } from './queries.mjs';
 
 const $ = id => document.getElementById(id);
 const modes = [...document.querySelectorAll('[data-mode]')];
@@ -18,7 +19,14 @@ const currentTime = () => Math.floor(Date.now() / 1000);
 let catalog;
 let mode = 'tranvia';
 let route;
-let board;
+let stopDirectory;
+let records = [];
+let partial = false;
+let queryNotice = '';
+let retryQuery;
+let shownQuery = '';
+let favorites = getFavorites();
+const initialQuery = readQuery(location.href);
 let selection = 0;
 let loading = false;
 let loadError = false;
@@ -51,79 +59,185 @@ function choices(select, entries, placeholder, keep = '') {
   select.disabled = !entries.length;
 }
 
-function renderLines() {
-  const query = normalized(lineSearch.value);
-  const lines = catalog.filter(r => r.mode === mode)
-    .map(r => [r.id, r.short === r.name ? r.short : r.short + ' · ' + r.name])
-    .filter(([, label]) => normalized(label).includes(query))
-    .sort((a, b) => collator.compare(a[1], b[1]));
-  choices(line, lines, lines.length ? 'Selecciona una línea' : 'Sin coincidencias', line.value);
-  if (!line.value && lines.length === 1) line.value = lines[0][0];
-  if (!line.value && !query) {
-    line.value = catalog.find(r => r.mode === mode && r.preferred)?.id || '';
+function getFavorites() {
+  try {
+    return parseFavorites(localStorage.getItem(FAVORITES_KEY));
+  } catch {
+    return [];
   }
 }
 
-function renderStops() {
+function renderFavorites() {
+  $('favorites-panel').hidden = !favorites.length;
+  $('favorites').replaceChildren(...favorites.map(item => {
+    const row = element('li', '');
+    const link = element('a', '');
+    link.href = queryUrl(location.href, item);
+    link.append(element('strong', item.name), element('span', [
+      MODE_NAMES[item.mode], item.lineName, item.destination ? 'Hacia ' + item.destination : 'Todos los destinos',
+    ].join(' · ')));
+    const remove = element('button', '×');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', 'Quitar favorito ' + link.textContent);
+    remove.addEventListener('click', () => {
+      if (saveFavorites(favorites.filter(favorite => queryKey(favorite) !== queryKey(item)), 'Favorito eliminado.')) {
+        ($('favorites').querySelector('a') || $('favorite-toggle')).focus();
+      }
+    });
+    row.append(link, remove);
+    return row;
+  }));
+}
+
+function saveFavorites(next, confirmation) {
+  try {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
+  } catch {
+    $('query-feedback').textContent = 'Este navegador no permite guardar favoritos. Puedes copiar el enlace.';
+    return false;
+  }
+  favorites = next;
+  renderFavorites();
+  renderQueryActions();
+  $('query-feedback').textContent = confirmation;
+  return true;
+}
+
+function currentQuery() {
+  if (!records.length || !stop.value || loading) return null;
+  return { mode, stop: stop.value, line: line.value, destination: direction.value,
+    name: stopDirectory[stop.value][0], lineName: route?.short || 'Todas las líneas' };
+}
+
+function renderQueryActions() {
+  const query = currentQuery();
+  const key = query ? queryKey(query) : '';
+  if (key !== shownQuery) {
+    shownQuery = key;
+    $('share-fallback').hidden = true;
+    $('query-feedback').textContent = '';
+  }
+  $('query-actions').hidden = !query;
+  if (!query) return;
+  const saved = favorites.some(item => queryKey(item) === key);
+  const button = $('favorite-toggle');
+  button.setAttribute('aria-pressed', String(saved));
+  button.textContent = saved ? '★ Guardado' : '☆ Guardar favorito';
+}
+
+function renderLines(requested) {
+  const query = normalized(lineSearch.value);
+  const entries = catalog.filter(r => r.mode === mode);
+  const lines = entries
+    .map(r => [r.id, r.short === r.name ? r.short : r.short + ' · ' + r.name])
+    .filter(([, label]) => normalized(label).includes(query))
+    .sort((a, b) => collator.compare(a[1], b[1]));
+  const fallback = entries.find(r => r.preferred)?.id || (entries.length === 1 ? entries[0].id : ALL_LINES);
+  if (!query && entries.length) lines.unshift([ALL_LINES, 'Todas las líneas']);
+  choices(line, lines, lines.length ? 'Selecciona una línea' : 'Sin coincidencias', requested ?? (line.value || fallback));
+  if (!line.value && lines.length === 1 && !requested) line.value = lines[0][0];
+}
+
+function renderStops(requested = stop.value) {
   const query = normalized(stopSearch.value);
-  const stops = Object.entries(board.stops)
+  const stops = Object.entries(stopDirectory)
     .filter(([, [name, code]]) => normalized(name + ' ' + code).includes(query))
     .map(([id, [name, code]]) => [id, code ? name + ' · ' + code : name])
     .sort((a, b) => collator.compare(a[1], b[1]));
-  choices(stop, stops, stops.length ? 'Selecciona una parada' : 'Sin coincidencias', stop.value);
+  choices(stop, stops, stops.length ? 'Selecciona una parada' : 'Sin coincidencias', requested);
   if (!stop.value && query && stops.length === 1) stop.value = stops[0][0];
 }
 
-function renderDirections() {
-  const events = board?.stops[stop.value]?.[2] || [];
-  const destinations = [...new Set(events.map(event => event[4]))].sort(collator.compare);
-  choices(direction, destinations.map(value => [value, value]), 'Todos los destinos', direction.value);
-  render();
-  if (stop.value) void loadLive();
+async function cachedData(path) {
+  if (!boards.has(path)) boards.set(path, json(path));
+  try {
+    return await boards.get(path);
+  } catch (error) {
+    boards.delete(path);
+    throw error;
+  }
 }
 
-async function loadRoute(defaultStop = false) {
+async function loadStop(requestedDirection = '') {
   const request = ++selection;
-  const next = catalog.find(r => r.mode === mode && r.id === line.value);
-  if (next === route && board) return;
-  route = next;
-  board = undefined;
+  const stopId = stop.value;
+  records = [];
+  partial = false;
+  loadError = false;
+  loading = Boolean(stopId);
+  choices(direction, [], 'Todos los destinos');
+  render();
+  if (!stopId) return;
+  const serving = route ? [route] : stopDirectory[stopId][2]
+    .map(id => catalog.find(entry => entry.mode === mode && entry.id === id)).filter(Boolean);
+  const results = await Promise.allSettled(serving.map(async entry => ({
+    route: entry, board: await cachedData(entry.file),
+  })));
+  if (request !== selection) return;
+  records = results.flatMap(result => result.status === 'fulfilled' && Object.hasOwn(result.value.board.stops, stopId)
+    ? [result.value] : []);
+  partial = records.length < serving.length;
+  loadError = !records.length;
+  const destinations = [...new Set(records.flatMap(({ board }) =>
+    board.stops[stopId][2].map(event => event[4])))].sort(collator.compare);
+  choices(direction, destinations.map(value => [value, value]), 'Todos los destinos', requestedDirection);
+  if (requestedDirection && !direction.value) {
+    if (partial || loadError) retryQuery = { destination: requestedDirection };
+    else queryNotice = 'El destino seleccionado ya no está disponible. Se muestran todos los destinos.';
+    // Preserve the requested filter during a partial load instead of widening it.
+    if (partial) {
+      direction.append(new Option(requestedDirection, requestedDirection));
+      direction.value = requestedDirection;
+    }
+  }
+  loading = false;
+  render();
+  void loadLive();
+}
+
+async function loadRoute(query = null, defaultStop = false) {
+  const request = ++selection;
+  const modeAtStart = mode;
+  const all = line.value === ALL_LINES;
+  route = catalog.find(r => r.mode === mode && r.id === line.value);
+  stopDirectory = undefined;
+  records = [];
+  partial = false;
   loadError = false;
   stopSearch.value = '';
   stopSearch.disabled = true;
   choices(stop, [], 'Selecciona una parada');
-  loading = Boolean(route);
-  renderDirections();
-  if (!next) return;
+  choices(direction, [], 'Todos los destinos');
+  loading = Boolean(route || all);
+  render();
+  if (!loading) return;
   try {
-    let pending = boards.get(next.file);
-    if (!pending) {
-      pending = json(next.file);
-      boards.set(next.file, pending);
-    }
-    const result = await pending;
+    const data = await cachedData(all ? 'stations/' + modeAtStart + '.json.gz' : route.file);
     if (request !== selection) return;
-    board = result;
+    stopDirectory = all ? data : data.stops;
     stopSearch.disabled = false;
-    renderStops();
-    if (defaultStop) {
-      const preferred = Object.entries(board.stops).find(([, [name]]) => name.toLowerCase() === 'abando');
-      if (preferred) stop.value = preferred[0];
-    }
+    const preferred = defaultStop
+      ? Object.entries(stopDirectory).find(([, [name]]) => name.toLowerCase() === 'abando')?.[0]
+      : query?.stop;
+    renderStops(preferred);
+    if (query?.mode && !stop.value) queryNotice = 'La parada del enlace ya no está disponible para esta consulta.';
   } catch {
-    boards.delete(next.file);
-    if (request === selection) loadError = true;
+    if (request === selection) {
+      loadError = true;
+      retryQuery = query;
+    }
   } finally {
     if (request === selection) {
       loading = false;
-      renderDirections();
+      if (loadError) render();
+      else void loadStop(query?.destination);
     }
   }
 }
 
 async function loadLive() {
-  if (!route || !board || !stop.value || !navigator.onLine || document.hidden) return;
-  const feed = route.feed;
+  if (!records.length || !stop.value || !navigator.onLine || document.hidden) return;
+  const feed = records[0].route.feed;
   const now = currentTime();
   const entry = snapshots.get(feed) || {};
   if (entry.pending || now - (entry.requested ?? 0) < 30) return;
@@ -152,34 +266,45 @@ function render() {
   list.replaceChildren();
   updated.textContent = '';
   context.textContent = '';
-  if (!board || !stop.value || loadError) {
+  renderQueryActions();
+  if (!records.length || !stop.value || loadError) {
     alertBox.replaceChildren();
     alertSignature = '';
   }
   if (loadError) return message('No se pudieron cargar los horarios. Usa el botón de actualizar para reintentar.');
   if (loading) return message('Cargando horarios oficiales…');
   if (!catalog) return message('Cargando datos oficiales…');
-  if (!board || !stop.value) return message('Selecciona una línea y una parada para consultar las llegadas.');
+  if (!records.length || !stop.value) return message(queryNotice || 'Selecciona una línea y una parada para consultar las llegadas.');
   const now = currentTime();
-  const { trips, alerts, pending } = snapshots.get(route.feed) || {};
-  const name = board.stops[stop.value][0];
-  context.textContent = route.short + ' · ' + name;
+  const first = records[0];
+  const { feed } = first.route;
+  const { trips, alerts, pending } = snapshots.get(feed) || {};
+  const name = stopDirectory[stop.value][0];
+  context.textContent = (route?.short || 'Todas las líneas') + ' · ' + name;
   const today = dayKey(now);
   const offline = !navigator.onLine;
   const live = !offline && fresh(trips, now, MAX_TRIP_AGE);
   const dates = [];
-  if (board.modified) dates.push('GTFS ' + new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid',
-    dateStyle: 'short', timeStyle: 'short' }).format(new Date(board.modified)));
+  if (first.board.modified) dates.push('GTFS ' + new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid',
+    dateStyle: 'short', timeStyle: 'short' }).format(new Date(first.board.modified)));
   if (trips?.timestamp) {
     const age = Math.max(0, Math.floor((now - trips.timestamp) / 60));
-    const operator = providers[route.feed];
-    dates.push(operator + ' ' + arrivalClock(trips.timestamp, now, true) +
+    dates.push(providers[feed] + ' ' + arrivalClock(trips.timestamp, now, true) +
       (age < 1 ? ' · hace menos de 1 min' : ' · hace ' + age + ' min'));
   }
   updated.textContent = dates.join(' · ');
-  const rows = upcoming(board, stop.value, direction.value, live ? trips : null, now);
-  const notices = relevantAlerts(offline ? null : alerts, board.sourceRoute || route.id, board, stop.value, direction.value, now, rows);
-  const signature = JSON.stringify([route.id, stop.value, direction.value, notices]);
+  const rows = [];
+  const noticeMap = new Map();
+  for (const { board, route: entry } of records) {
+    const arrivals = upcoming(board, stop.value, direction.value, live ? trips : null, now);
+    rows.push(...arrivals.map(row => ({ ...row, line: entry.short })));
+    const notices = relevantAlerts(offline ? null : alerts, board.sourceRoute || entry.id,
+      board, stop.value, direction.value, now, arrivals);
+    for (const notice of notices) noticeMap.set(JSON.stringify(notice), notice);
+  }
+  rows.sort((a, b) => a.time - b.time);
+  const notices = [...noticeMap.values()];
+  const signature = JSON.stringify([mode, line.value, stop.value, direction.value, notices]);
   if (signature !== alertSignature) {
     alertSignature = signature;
     alertBox.replaceChildren(...notices.map(([title, description]) => {
@@ -198,16 +323,19 @@ function render() {
   else if (pending && !trips) label = 'Consultando disponibilidad de tiempo real…';
   else if (trips?.timestamp) label = 'Tiempo real desactualizado · Horario programado.';
   if (!rows.length) {
-    label += today < board.first || today > board.last
+    label += records.every(({ board }) => today < board.first || today > board.last)
       ? ' El calendario publicado no cubre hoy.'
       : ' No hay llegadas en las próximas 36 horas del calendario publicado.';
   }
+  if (partial) label += ' Algunas líneas no se pudieron cargar. Usa actualizar para reintentar.';
+  if (queryNotice) label += ' ' + queryNotice;
   message(label);
 
   for (const row of rows.slice(0, 6)) {
     const item = element('li', '', 'arrival');
     const info = element('div', '');
     info.append(element('strong', row.destination));
+    if (!route) info.append(element('span', row.line, 'timing-detail'));
     const deviation = row.time - row.scheduled;
     const labels = {
       scheduled: 'Programada',
@@ -237,17 +365,20 @@ function render() {
   }
 }
 
-function changeMode(value, initial = false) {
+function changeMode(value, defaultStop = false, query = null) {
   mode = value;
+  queryNotice = '';
+  retryQuery = null;
   for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
   lineSearch.value = '';
   line.value = '';
   if (!catalog) {
-    void start(initial);
+    void start();
     return;
   }
-  renderLines();
-  void loadRoute(initial);
+  renderLines(query?.line);
+  if (query && !line.value) queryNotice = 'La línea del enlace ya no está disponible.';
+  void loadRoute(query, defaultStop);
 }
 
 async function start(initial = false) {
@@ -259,7 +390,8 @@ async function start(initial = false) {
     catalog = await json('catalog.json', 'no-cache');
     lineSearch.disabled = false;
     loading = false;
-    changeMode(mode, initial && mode === 'tranvia');
+    const query = initialQuery;
+    changeMode(query?.mode || mode, initial && mode === 'tranvia' && !query, query);
   } catch {
     loading = false;
     loadError = true;
@@ -267,20 +399,73 @@ async function start(initial = false) {
   }
 }
 
+function selectLine() {
+  queryNotice = '';
+  retryQuery = null;
+  void loadRoute(stop.value ? { stop: stop.value } : null);
+}
+
+function selectStop() {
+  queryNotice = '';
+  retryQuery = null;
+  void loadStop();
+}
+
 for (const button of modes) button.addEventListener('click', () => changeMode(button.dataset.mode));
-lineSearch.addEventListener('input', () => { renderLines(); void loadRoute(); });
-line.addEventListener('change', () => { void loadRoute(); });
-stopSearch.addEventListener('input', () => { renderStops(); renderDirections(); });
-stop.addEventListener('change', () => { direction.value = ''; renderDirections(); });
-direction.addEventListener('change', render);
+lineSearch.addEventListener('input', () => {
+  const previous = line.value;
+  renderLines();
+  if (line.value !== previous) selectLine();
+});
+line.addEventListener('change', selectLine);
+stopSearch.addEventListener('input', () => {
+  const previous = stop.value;
+  renderStops();
+  if (stop.value !== previous) selectStop();
+});
+stop.addEventListener('change', selectStop);
+direction.addEventListener('change', () => { queryNotice = ''; retryQuery = null; render(); });
 refresh.addEventListener('click', () => {
   if (!catalog) void start();
-  else if (loadError) void loadRoute();
+  else if (loadError && !stopDirectory) void loadRoute(retryQuery);
+  else if (loadError || partial) void loadStop(retryQuery?.destination || direction.value);
   else {
     void loadLive();
     render();
   }
 });
+$('favorite-toggle').addEventListener('click', () => {
+  const query = currentQuery();
+  if (!query) return;
+  const key = queryKey(query);
+  const others = favorites.filter(item => queryKey(item) !== key);
+  const saved = others.length !== favorites.length;
+  saveFavorites(saved ? others : [query, ...others], saved ? 'Favorito eliminado.' : 'Favorito guardado en este navegador.');
+});
+$('share-query').addEventListener('click', async () => {
+  const query = currentQuery();
+  if (!query) return;
+  const url = queryUrl(location.href, query);
+  try {
+    await navigator.clipboard.writeText(url);
+    if (shownQuery === queryKey(query)) $('query-feedback').textContent = 'Enlace copiado.';
+  } catch {
+    if (shownQuery !== queryKey(query)) return;
+    $('share-fallback').hidden = false;
+    const input = $('share-url');
+    input.value = url;
+    input.focus();
+    input.select();
+    $('query-feedback').textContent = 'Selecciona y copia el enlace.';
+  }
+});
+window.addEventListener('storage', event => {
+  if (event.key !== FAVORITES_KEY && event.key !== null) return;
+  favorites = getFavorites();
+  renderFavorites();
+  renderQueryActions();
+});
+renderFavorites();
 $('source-details').addEventListener('toggle', () => {
   if ($('source-details').open) $('source-details').scrollIntoView({ block: 'nearest' });
 });

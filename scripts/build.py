@@ -111,7 +111,13 @@ def metro_views(boards, used_trips, routes):
             used_trips[view_id] = {trip: used_trips[route_id][trip] for trip in branch_trips}
 
 
-def compile_feed(feed, payload, modified, output, today):
+def index_stations(index, mode, route_id, board):
+    directory = index.setdefault(mode, {})
+    for station_id, (name, code, _) in board.items():
+        directory.setdefault(station_id, [name, code, []])[2].append(route_id)
+
+
+def compile_feed(feed, payload, modified, output, today, stations):
     version = sha256(payload).hexdigest()[:16]
     with ZipFile(BytesIO(payload)) as archive:
         if sum(item.file_size for item in archive.infolist()) > 300_000_000:
@@ -170,7 +176,10 @@ def compile_feed(feed, payload, modified, output, today):
                 "first": first, "last": last, "modified": modified, "agency": route.get("agency_id") or default_agency,
                 "type": int(route["route_type"]), "sourceRoute": route["route_id"],
             })
-            catalog.append({"id": route_id, "mode": mode_for(feed, route),
+            mode = mode_for(feed, route)
+            if mode != "metro" or route.get("preferred"):
+                index_stations(stations, mode, route_id, board)
+            catalog.append({"id": route_id, "mode": mode,
                             "short": route["route_short_name"] or route["route_long_name"],
                             "name": route["route_long_name"], "file": filename, "feed": feed,
                             "preferred": route.get("preferred", False)})
@@ -183,13 +192,16 @@ def compile_feed(feed, payload, modified, output, today):
 def refresh_static(output, samples):
     today = datetime.now(MADRID).strftime("%Y%m%d")
     catalog = []
+    stations = {}
     for feed, url in STATIC.items():
         if samples:
             path = samples / f"gtfs_{feed}.zip"
             data, modified = path.read_bytes(), datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
         else:
             data, modified = fetch(url, 60_000_000)
-        catalog.extend(compile_feed(feed, data, modified, output, today))
+        catalog.extend(compile_feed(feed, data, modified, output, today, stations))
+    for mode, directory in stations.items():
+        write_json(output / "stations" / f"{mode}.json.gz", directory)
     write_json(output / "catalog.json", catalog)
 
 

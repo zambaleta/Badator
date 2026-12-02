@@ -28,6 +28,10 @@
       </div>
     </section>
     <div class="wrap dashboard" id="consulta">
+      <section class="panel favorites" id="favorites-panel" aria-labelledby="favorites-title" hidden>
+        <h2 id="favorites-title">Favoritos</h2>
+        <ul class="favorite-list" id="favorites"></ul>
+      </section>
       <section class="panel filters" aria-labelledby="filter-title">
         <h2 id="filter-title">Elige tu trayecto</h2>
         <div class="modes" role="group" aria-label="Medio de transporte">
@@ -49,6 +53,15 @@
         <div class="section-head">
           <div><h2 id="arrivals-title">Próximas llegadas</h2><p id="context" class="muted"></p></div>
           <button type="button" id="refresh" class="refresh" aria-label="Actualizar llegadas" title="Actualizar llegadas">↻</button>
+        </div>
+        <div class="query-actions" id="query-actions" hidden>
+          <button type="button" id="favorite-toggle" aria-pressed="false">☆ Guardar favorito</button>
+          <button type="button" id="share-query">Copiar enlace</button>
+        </div>
+        <p id="query-feedback" class="muted" role="status"></p>
+        <div id="share-fallback" hidden>
+          <label for="share-url">Enlace de esta consulta</label>
+          <input id="share-url" type="url" readonly>
         </div>
         <p id="status" role="status" class="status">Cargando datos oficiales…</p>
         <p id="updated" class="stamp"></p>
