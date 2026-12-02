@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#122b24">
+  <meta name="description" content="Próximas llegadas del tranvía de Bilbao, Bizkaibus y Euskotren en Bizkaia.">
+  <title>Badator · Próximas llegadas en Bizkaia</title>
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#consulta">Saltar a la consulta</a>
+  <header class="top">
+    <div class="wrap bar">
+      <a class="brand" href="./"><img src="./mark.svg" alt="" width="34" height="34">badator<span>.</span></a>
+      <a class="top-link" href="#fuentes">Fuentes de datos</a>
+    </div>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="wrap intro">
+        <p class="eyebrow"><span aria-hidden="true"></span> TRANSPORTE PÚBLICO DE BIZKAIA</p>
+        <h1>Tu próxima <em>parada.</em></h1>
+        <p>Consulta cuándo llega tu tranvía, autobús o tren.</p>
+        <div class="diagram" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      </div>
+    </section>
+    <div class="wrap dashboard" id="consulta">
+      <section class="panel filters" aria-labelledby="filter-title">
+        <h2 id="filter-title">Elige tu trayecto</h2>
+        <div class="modes" role="group" aria-label="Medio de transporte">
+          <button type="button" data-mode="tranvia" aria-pressed="true"><span class="vehicle tram" aria-hidden="true"></span>Tranvía</button>
+          <button type="button" data-mode="bizkaibus" aria-pressed="false"><span class="vehicle bus" aria-hidden="true"></span>Bizkaibus</button>
+          <button type="button" data-mode="euskotren" aria-pressed="false"><span class="vehicle rail" aria-hidden="true"></span>Euskotren</button>
+        </div>
+        <label for="line-search">Línea</label>
+        <input id="line-search" type="search" placeholder="Buscar línea" autocomplete="off" disabled>
+        <select id="line" aria-label="Seleccionar línea" disabled></select>
+        <label for="stop-search">Parada</label>
+        <input id="stop-search" type="search" placeholder="Buscar parada" autocomplete="off" disabled>
+        <select id="stop" aria-label="Seleccionar parada" disabled></select>
+        <label for="direction">Destino</label>
+        <select id="direction" disabled></select>
+      </section>
+      <section class="panel arrivals" aria-labelledby="arrivals-title">
+        <div class="section-head">
+          <div><h2 id="arrivals-title">Próximas llegadas</h2><p id="context" class="muted"></p></div>
+          <button type="button" id="refresh" class="refresh" aria-label="Actualizar llegadas" title="Actualizar llegadas">↻</button>
+        </div>
+        <p id="status" role="status" class="status">Cargando datos oficiales…</p>
+        <p id="updated" class="stamp"></p>
+        <div id="alerts"></div>
+        <ol id="arrivals" class="arrival-list"></ol>
+      </section>
+    </div>
+  </main>
+  <footer class="wrap footer" id="fuentes">
+    <details id="source-details">
+      <summary>Fuentes de datos y licencias</summary>
+      <div class="legal">
+        <p><strong>Horarios oficiales:</strong> Gobierno Vasco / Open Data Euskadi / Moveuskadi, con datos de Euskotren (Eusko Trenbideak, tren y tranvía de Bilbao). Los horarios de Bizkaibus proceden de la Diputación Foral de Bizkaia y Lantik, vía Consorcio de Transportes de Bizkaia (CC BY 4.0). Se seleccionan líneas y paradas, se agrupan andenes y se convierten los horarios a JSON.
+          <a href="https://opendata.euskadi.eus/catalogo/-/moveuskadi-datos-de-la-red-de-transporte-publico-de-euskadi-operadores-horarios-paradas-calendario-tarifas-etc/">Catálogo Moveuskadi</a> ·
+          <a href="https://data.ctb.eus/dataset/horarios-lineas-bizkaibus">Horarios Bizkaibus (CTB, CC BY 4.0)</a> ·
+          <a href="https://opendata.euskadi.eus/como-reutilizar/-/reutilizar-datos-abiertos/">Condiciones de reutilización</a> ·
+          <a href="https://opendata.euskadi.eus/general/-/informacion-legal-opendata/">Aviso legal de Open Data Euskadi</a></p>
+        <p><strong>Estimaciones e incidencias de Euskotren y tranvía:</strong> Euskotren / Gobierno Vasco / Open Data Euskadi / Moveuskadi. Convertimos GTFS-Realtime a JSON y cruzamos sus identificadores con el horario GTFS.
+          <a href="https://opendata.euskadi.eus/transport/moveuskadi/data-index-gtfs-rt.json">Índice GTFS-Realtime</a> ·
+          <a href="https://opendata.euskadi.eus/general/-/informacion-legal-opendata/">Aviso legal de Open Data Euskadi</a></p>
+        <p><strong>Estimaciones e incidencias de Bizkaibus:</strong> Consorcio de Transportes de Bizkaia y Diputación Foral de Bizkaia. Convertimos GTFS-Realtime a JSON y cruzamos sus identificadores con el horario GTFS.
+          <a href="https://data.ctb.eus/dataset/bizkaibus-viajes-alertas-retrasos-online">Catálogo CTB</a> ·
+          <a href="https://creativecommons.org/licenses/by/4.0/deed.es">CC BY 4.0</a></p>
+        <p>La licencia MIT del código es independiente de las condiciones de uso de los datos. <a href="https://github.com/zambaleta/Badator">Código y documentación</a></p>
+      </div>
+    </details>
+    <p>Badator es un proyecto independiente y no oficial, sin afiliación con los operadores. Los tiempos de llegada pueden variar.</p>
+  </footer>
+  <noscript>Activa JavaScript para consultar las llegadas.</noscript>
+</body>
+</html>

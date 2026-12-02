@@ -1,0 +1,84 @@
+name: Pruebas y publicación
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'badator-pages' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name != 'schedule' || !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests && node --test tests/*.test.mjs
+      - name: Fecha de los horarios
+        id: date
+        run: echo "day=$(TZ=Europe/Madrid date --date='7 hours ago' +%F)" >> "$GITHUB_OUTPUT"
+      - name: Recuperar horarios
+        if: github.event_name != 'pull_request' && !github.event.repository.private
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .static-data
+          key: gtfs-${{ hashFiles('scripts/build.py') }}-${{ steps.date.outputs.day }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'daily' }}
+          restore-keys: gtfs-${{ hashFiles('scripts/build.py') }}-
+      - name: Actualizar horarios oficiales
+        if: github.event_name != 'pull_request' && !github.event.repository.private && steps.cache.outputs.cache-hit != 'true'
+        id: static
+        continue-on-error: true
+        run: python3 scripts/build.py static
+      - name: Guardar horarios
+        if: steps.static.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: .static-data
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Preparar web y consultar fuentes dinámicas
+        if: github.event_name != 'pull_request' && !github.event.repository.private
+        id: site
+        run: |
+          code=0
+          python3 scripts/build.py site --require-live || code=$?
+          if [ "$code" = 2 ]; then
+            echo "degraded=true" >> "$GITHUB_OUTPUT"
+          elif [ "$code" != 0 ]; then
+            exit "$code"
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && !github.event.repository.private
+        with:
+          path: dist
+    outputs:
+      degraded: ${{ steps.static.outcome == 'failure' || steps.site.outputs.degraded == 'true' }}
+
+  deploy:
+    if: github.event_name != 'pull_request' && !github.event.repository.private
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Publicar en GitHub Pages
+        id: pages
+        uses: actions/deploy-pages@v4
+      - name: Señalar disponibilidad parcial
+        if: needs.build.outputs.degraded == 'true'
+        run: |
+          echo "::error::Se publicó la web con disponibilidad parcial de datos. Consulta el registro de compilación."
+          exit 1

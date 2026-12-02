@@ -1,0 +1,4 @@
+/dist/
+/.static-data/
+/.static-data.next/
+__pycache__/
