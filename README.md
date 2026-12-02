@@ -1,5 +1,7 @@
 # Badator
 
+**Creado con inteligencia artificial.** Badator fue desarrollado con **Codex de OpenAI**, basado en el modelo **GPT-6**.
+
 Badator reúne las próximas llegadas del **tranvía de Bilbao**, **Bizkaibus** y los servicios ferroviarios de **Euskotren en Bizkaia**. Es una web gratuita, independiente y sin registro. Busca una línea y una parada, selecciona el destino y consulta las próximas seis llegadas.
 
 - Hora local de Bizkaia y cuenta atrás en minutos.
