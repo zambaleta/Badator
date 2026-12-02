@@ -7,6 +7,9 @@ const offset = new Intl.DateTimeFormat('en-GB', {
 export const clock = new Intl.DateTimeFormat('es-ES', {
   timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
+const preciseClock = new Intl.DateTimeFormat('es-ES', {
+  timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
 const datedClock = new Intl.DateTimeFormat('es-ES', {
   timeZone: 'Europe/Madrid', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
@@ -15,8 +18,9 @@ export function dayKey(epoch) {
   return localDate.format(epoch * 1000).replaceAll('-', '');
 }
 
-export function arrivalClock(epoch, now) {
-  return (dayKey(epoch) === dayKey(now) ? clock : datedClock).format(epoch * 1000);
+export function arrivalClock(epoch, now, seconds = false) {
+  const format = dayKey(epoch) !== dayKey(now) ? datedClock : seconds ? preciseClock : clock;
+  return format.format(epoch * 1000);
 }
 
 function serviceDays(now, maxTime) {
@@ -44,50 +48,107 @@ export function fresh(feed, now, maxAge) {
   return Boolean(feed?.timestamp && feed.timestamp <= now + 60 && now - feed.timestamp <= maxAge);
 }
 
+export const MAX_TRIP_AGE = 300;
+const MAX_INFERRED_HORIZON = 15 * 60;
+const MAX_DATE_MATCH = 3 * 3600;
+const routeEvents = new WeakMap();
+
+function eventsByTrip(board) {
+  if (routeEvents.has(board)) return routeEvents.get(board);
+  const trips = new Map();
+  for (const [, , events] of Object.values(board.stops)) {
+    for (const [trip, platform, sequence, seconds] of events) {
+      if (!trips.has(trip)) trips.set(trip, []);
+      trips.get(trip).push({ platform, sequence, seconds });
+    }
+  }
+  routeEvents.set(board, trips);
+  return trips;
+}
+
+function timingAt(target, timeline, stops) {
+  const match = ([id, seq], stop) => (id || seq != null) &&
+    (!id || id === stop.platform) && (seq == null || seq === stop.sequence);
+  const direct = stops.find(event => match(event, target) &&
+    (event[1] != null || timeline.filter(stop => match(event, stop)).length === 1));
+  if (direct) {
+    const [, , relationship, time, delay] = direct;
+    if (relationship === 1) return { kind: 'cancel', anchor: target, time };
+    if (relationship === 0 && (time != null || delay != null)) {
+      return { kind: 'live', anchor: target, time, delay };
+    }
+    return null;
+  }
+
+  let previous;
+  for (const event of stops) {
+    const [, seq] = event;
+    const matches = timeline.filter(stop => match(event, stop));
+    // With only a stop ID, loops must resolve to one occurrence.
+    const anchor = matches.length === 1 ? matches[0] : null;
+    const position = anchor?.sequence ?? seq;
+    if (position == null || position === target.sequence) return null;
+    if (position > target.sequence || (previous && previous.position >= position)) continue;
+    // SKIPPED does not end an existing delay. NO_DATA or an unmatched stop does.
+    if (anchor && event[2] === 1) continue;
+    previous = { position, anchor, event };
+  }
+  if (!previous?.anchor) return null;
+  const { anchor, event: [, , relationship, time, delay] } = previous;
+  const gap = target.seconds - anchor.seconds;
+  if (relationship !== 0 || (time == null && delay == null) || gap < 0 || gap > MAX_INFERRED_HORIZON) return null;
+  return { kind: 'adjusted', anchor, time, delay };
+}
+
+function serviceDay(days, stated, timing, observed) {
+  if (stated) return days.find(day => day.key === stated);
+  const reference = timing.time ?? observed;
+  const candidates = days.filter(day => Math.abs(day.origin + timing.anchor.seconds - reference) <= MAX_DATE_MATCH);
+  return candidates.length === 1 ? candidates[0] : undefined;
+}
+
 export function upcoming(board, stopId, direction, live, now) {
   const dates = serviceDays(now, board.maxTime).filter(day => day.key >= board.first && day.key <= board.last);
   const updates = new Map();
-  if (fresh(live, now, 300)) {
+  if (fresh(live, now, MAX_TRIP_AGE)) {
     for (const update of live.items) {
       if (!updates.has(update[0])) updates.set(update[0], []);
       updates.get(update[0]).push(update);
     }
   }
+  const routeTrips = updates.size ? eventsByTrip(board) : null;
   const results = [];
   for (const [tripId, platform, sequence, seconds, destination] of board.stops[stopId][2]) {
     if (direction && direction !== destination) continue;
     const [service] = board.trips[tripId];
     const validDays = dates.filter(day => runs(board.services[service], day));
     const overrides = new Map();
+    const target = { platform, sequence, seconds };
     for (const [, startDate, relation, timestamp, stops] of updates.get(tripId) || []) {
-      if (timestamp && !fresh({ timestamp }, now, 300)) continue;
-      if (![0, 3, 7].includes(relation)) continue;
-      const event = stops.find(([id, seq]) => (id || seq != null) &&
-        (!id || id === platform) && (seq == null || seq === sequence));
-      const cancelled = relation === 3 || relation === 7 || event?.[2] === 1;
-      const time = event?.[3];
-      const delay = event?.[4];
-      if (!cancelled && (event?.[2] !== 0 || (time == null && delay == null))) continue;
-      let day = validDays.find(candidate => candidate.key === startDate);
-      if (!startDate && time != null) {
-        const nearby = validDays.filter(candidate => Math.abs(candidate.origin + seconds - time) <= 10800);
-        if (nearby.length === 1) [day] = nearby;
-      }
-      if (!startDate && time == null) {
-        day = validDays.find(candidate => candidate.key === dayKey(timestamp || live.timestamp) &&
-          Math.abs(candidate.origin + seconds - (timestamp || live.timestamp)) <= 10800);
-      }
-      if (day && (!overrides.has(day.key) || (timestamp || live.timestamp) > overrides.get(day.key).timestamp)) {
-        overrides.set(day.key, { cancelled, time, delay, timestamp: timestamp || live.timestamp });
-      }
+      const observed = timestamp || live.timestamp;
+      if (!fresh({ timestamp: observed }, now, MAX_TRIP_AGE)) continue;
+      const timing = relation === 3 || relation === 7 ? { kind: 'cancel', anchor: target } :
+        relation === 0 ? timingAt(target, routeTrips.get(tripId), stops) : null;
+      if (!timing) continue;
+      const day = serviceDay(validDays, startDate, timing, observed);
+      if (!day || (overrides.get(day.key)?.timestamp ?? 0) >= observed) continue;
+      const scheduled = day.origin + seconds;
+      const delay = timing.time != null
+        ? timing.time - (day.origin + timing.anchor.seconds)
+        : timing.delay;
+      const predicted = scheduled + (delay ?? 0);
+      if (timing.kind === 'adjusted' && (delay === 0 || Math.abs(delay) > MAX_DATE_MATCH ||
+          predicted > now + MAX_INFERRED_HORIZON)) continue;
+      overrides.set(day.key, { kind: timing.kind, time: timing.kind === 'cancel' ? scheduled : predicted,
+        timestamp: observed });
     }
     for (const day of validDays) {
       const scheduled = day.origin + seconds;
       const update = overrides.get(day.key);
-      const time = update && !update.cancelled ? update.time ?? scheduled + update.delay : scheduled;
+      const time = update?.time ?? scheduled;
       if (time < now - 15 || time > now + 36 * 3600) continue;
-      const kind = update?.cancelled ? 'cancel' : update ? 'live' : 'scheduled';
-      results.push({ time, scheduled, destination, kind, tripId, platform, serviceDate: day.key });
+      results.push({ time, scheduled, destination, kind: update?.kind ?? 'scheduled',
+        timestamp: update?.timestamp, tripId, platform, serviceDate: day.key });
     }
   }
   return results.sort((a, b) => a.time - b.time);

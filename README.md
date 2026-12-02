@@ -5,7 +5,7 @@
 Badator reúne las próximas llegadas del **tranvía de Bilbao**, **Bizkaibus** y los servicios ferroviarios de **Euskotren en Bizkaia**. Es una web gratuita, independiente y sin registro. Busca una línea y una parada, selecciona el destino y consulta las próximas seis llegadas.
 
 - Hora local de Bizkaia y cuenta atrás en minutos.
-- Distinción por llegada entre horario programado, estimación reciente y cancelación.
+- Distinción por llegada entre horario programado, estimación oficial, ajuste calculado por Badator y cancelación. Las llegadas con adelanto o retraso muestran la diferencia y su hora programada.
 - Incidencias acotadas a la línea y parada cuando la fuente proporciona esos datos.
 - Actualización automática, fecha de la muestra oficial y aviso al quedar obsoleta. Si se pierde la conexión, la consulta ya cargada conserva el horario en memoria.
 - Interfaz adaptable con controles nativos, búsqueda sin tildes y navegación por teclado.
@@ -36,9 +36,9 @@ node --test tests/*.test.mjs
 | `tests/` | Verifica el calendario, excepciones, medianoche, cambios de hora, caducidad y coincidencia de actualizaciones y alertas. |
 | `.github/workflows/pages.yml` | Ejecuta las pruebas, actualiza datos y publica el sitio. |
 
-El navegador descarga el catálogo y el horario de la línea elegida. Los horarios se conservan en caché durante la sesión. Las muestras dinámicas se revalidan como máximo una vez por minuto y operador mientras la pestaña está visible. El navegador usa la hora de creación de la fuente para decidir si la muestra es reciente.
+El navegador descarga el catálogo y el horario de la línea elegida. Los horarios se conservan en caché durante la sesión. Las muestras dinámicas se revalidan como máximo una vez cada 30 segundos por operador mientras la pestaña está visible. El navegador usa la hora de creación de la fuente para decidir si la muestra es reciente.
 
-GitHub Actions recupera los horarios de la caché diaria y publica las muestras dinámicas cada diez minutos nominales. Si falla la actualización del GTFS, puede reutilizar la última compilación recuperable y deja constancia del fallo. Si una muestra dinámica falla, el sitio se publica en modo degradado y la ejecución emite un error. Los datos generados se publican como artefacto de Pages.
+GitHub Actions recupera los horarios de la caché diaria y publica las muestras dinámicas cada cinco minutos nominales. Si falla la actualización del GTFS, puede reutilizar la última compilación recuperable y deja constancia del fallo. Si una muestra dinámica falla, el sitio se publica en modo degradado y la ejecución emite un error. Los datos generados se publican como artefacto de Pages.
 
 ## Publicación en GitHub Pages
 
@@ -54,7 +54,7 @@ El workflow vuelve a ejecutarse con cambios en `main` y admite ejecución manual
 - El filtrado geográfico ferroviario incluye E1, E3, E3a, E4 y L3, con paradas en Bizkaia. Conserva el nombre oficial del destino aunque quede fuera del territorio.
 - El horario depende del rango de vigencia publicado. Los días festivos se resuelven mediante las excepciones oficiales del GTFS.
 - El navegador deja de usar estimaciones de más de cinco minutos. CORS impide consultar directamente los feeds comprobados y GitHub no garantiza la puntualidad de los trabajos ni la propagación inmediata de Pages. Por ello, es habitual ver horarios programados entre muestras recientes.
-- Solo se incorporan estimaciones que coinciden con la expedición y el andén o secuencia del horario. No se proyecta un retraso a otras paradas ni se anuncian viajes añadidos sin correspondencia en el GTFS.
+- La estimación oficial requiere una coincidencia de expedición, día y andén o secuencia. Si falta ese dato, Badator puede aplicar el desfase de la parada anterior confirmada a un tramo y un horizonte de hasta 15 minutos. Identifica el resultado como ajuste propio y respeta las marcas de falta de datos. Los viajes añadidos sin correspondencia en el GTFS quedan fuera del cálculo.
 - El estado de la conexión del navegador y los fallos de descarga se muestran en la consulta. La apertura inicial de la web requiere conexión o caché HTTP disponible.
 
 ## Añadir un operador

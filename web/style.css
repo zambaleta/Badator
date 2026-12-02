@@ -66,6 +66,8 @@ input + select { margin-top: 5px; }
 .eta time { color: var(--muted); font-size: .83rem; }
 .pill { display: inline-block; margin-top: 4px; font-size: .72rem; padding: 3px 7px; border-radius: 6px; background: #e7ece7; color: #354c40; }
 .pill.live { background: #d3efcc; color: #20512e; }
+.pill.adjusted { background: #e5eef7; color: #234970; }
+.timing-detail { display: block; margin-top: 3px; color: var(--muted); font-size: .73rem; }
 .pill.cancel { background: #ffe5d4; color: #802c0d; }
 .notice { padding: 10px; margin-bottom: 6px; background: #fff3e4; border-radius: 8px; font-size: .87rem; overflow-wrap: anywhere; }
 .notice p { margin-top: 6px; white-space: pre-line; }

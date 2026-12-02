@@ -18,6 +18,10 @@ El código propio de Badator es MIT. Los datos originales y los datos derivados 
 
 **Euskotren (Eusko Trenbideak) / Gobierno Vasco / Open Data Euskadi / Moveuskadi**. La misma ficha documenta de forma expresa la inclusión de información en tiempo real para aplicaciones de terceros y enumera el índice GTFS-Realtime. Se aplican las condiciones de reutilización del portal a este recurso. Se extraen los campos necesarios a JSON y se cruzan los identificadores con el GTFS. Se muestran las fechas de origen y se conservan los instantes de llegada proporcionados por el operador. [Índice GTFS-RT](https://opendata.euskadi.eus/transport/moveuskadi/data-index-gtfs-rt.json) · [Viajes](https://opendata.euskadi.eus/transport/moveuskadi/euskotren/gtfsrt_euskotren_trip_updates.pb) · [Alertas](https://opendata.euskadi.eus/transport/moveuskadi/euskotren/gtfsrt_euskotren_alerts.pb) · [Política de reutilización](https://opendata.euskadi.eus/como-reutilizar/-/reutilizar-datos-abiertos/) · [Aviso legal](https://opendata.euskadi.eus/general/-/informacion-legal-opendata/)
 
+## Ajustes calculados por Badator
+
+Cuando el GTFS-Realtime carece de una estimación para la parada consultada, Badator puede reutilizar el desfase comunicado en una parada anterior con identificadores compatibles. La aplicación etiqueta ese resultado como **Ajustada por Badator** y presenta la hora programada junto a él. El ajuste conserva la atribución a la fuente de origen y se calcula en el navegador. Las horas estimadas directamente por el operador se conservan. [Reglas de propagación GTFS-Realtime](https://gtfs.org/documentation/realtime/feed-entities/trip-updates/)
+
 ## Otras fuentes examinadas
 
 - **Diputación Foral de Bizkaia / Open Data Bizkaia / CTB**, actualizaciones SIRI de Bizkaibus, **CC BY 4.0** según la ficha del recurso. Contrastadas durante la investigación. El sitio usa el GTFS-Realtime del CTB para cruzar por identificadores nativos de GTFS. [Ficha SIRI](https://www.opendatabizkaia.eus/es/catalogo/bizkaibus/recurso/viajes-actualizaciones-siri)

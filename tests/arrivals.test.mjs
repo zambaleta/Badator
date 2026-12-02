@@ -68,3 +68,40 @@ test('alerts respect line, platform, direction and active period', () => {
   ] };
   assert.deepEqual(relevantAlerts(feed, 'route', board, 'station', '', 100, []).map(a => a[0]), ['Aviso']);
 });
+
+test('propagates a confirmed upstream delay with explicit origin and bounded horizon', () => {
+  const now = stamp('2026-12-02T13:58:00Z');
+  const board = schedule(15 * 3600 + 300);
+  board.stops.prior = ['Anterior', '', [['trip', 'prev', 1, 15 * 3600, 'Destino']]];
+  const first = ['prev', 1, 0, now + 240, null];
+  const direct = ['quay', 2, 0, now + 540, null];
+  const live = { timestamp: now - 20, items: [['trip', '', 0, now - 25, [first]]] };
+  const lookup = () => upcoming(board, 'station', '', live, now)[0];
+  assert.equal(lookup().kind, 'adjusted');
+  assert.equal(lookup().time, now + 540);
+  assert.equal(lookup().timestamp, now - 25);
+  live.items[0][4] = [first, direct];
+  assert.equal(lookup().kind, 'live');
+  live.items[0][4] = [first, ['quay', 2, 2, null, null]];
+  assert.equal(lookup().kind, 'scheduled');
+  live.items[0][4] = [first, ['quay', 2, 1, null, null]];
+  assert.equal(lookup().kind, 'cancel');
+  live.items[0][4] = [['prev', 1, 0, now + 700, null]];
+  assert.equal(lookup().kind, 'scheduled');
+});
+
+test('a later NO_DATA or mismatched stop blocks upstream delay propagation', () => {
+  const now = stamp('2026-12-02T13:58:00Z');
+  const board = schedule(15 * 3600 + 300);
+  board.stops.station[2][0][2] = 3;
+  board.stops.prior = ['Anterior', '', [['trip', 'prev', 1, 15 * 3600, 'Destino']]];
+  board.stops.middle = ['Intermedia', '', [['trip', 'mid', 2, 15 * 3600 + 180, 'Destino']]];
+  const first = ['prev', 1, 0, now + 240, null];
+  const stops = [first, ['mid', 2, 2, null, null]];
+  const live = { timestamp: now - 20, items: [['trip', '20261202', 0, now - 25, stops]] };
+  assert.equal(upcoming(board, 'station', '', live, now)[0].kind, 'scheduled');
+  stops[1] = ['foreign', 2, 0, now + 500, null];
+  assert.equal(upcoming(board, 'station', '', live, now)[0].kind, 'scheduled');
+  stops[1] = ['mid', 2, 1, null, null];
+  assert.equal(upcoming(board, 'station', '', live, now)[0].kind, 'adjusted');
+});

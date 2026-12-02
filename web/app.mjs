@@ -1,4 +1,4 @@
-import { arrivalClock, dayKey, fresh, relevantAlerts, upcoming } from './arrivals.mjs';
+import { MAX_TRIP_AGE, arrivalClock, dayKey, fresh, relevantAlerts, upcoming } from './arrivals.mjs';
 
 const $ = id => document.getElementById(id);
 const modes = [...document.querySelectorAll('[data-mode]')];
@@ -122,12 +122,15 @@ async function loadLive() {
   const feed = route.feed;
   const now = currentTime();
   const entry = snapshots.get(feed) || {};
-  if (entry.pending || now - (entry.requested ?? 0) < 60) return;
+  if (entry.pending || now - (entry.requested ?? 0) < 30) return;
   entry.pending = true;
   entry.requested = now;
   snapshots.set(feed, entry);
   try {
-    const results = await Promise.allSettled(['trips', 'alerts'].map(kind => json(feed + '-' + kind + '.json', 'no-cache')));
+    // All clients share the same CDN key for this 30-second window.
+    const bucket = Math.floor(now / 30);
+    const results = await Promise.allSettled(['trips', 'alerts'].map(
+      kind => json(feed + '-' + kind + '.json?v=' + bucket)));
     for (const [i, kind] of ['trips', 'alerts'].entries()) {
       if (results[i].status === 'fulfilled') entry[kind] = results[i].value;
     }
@@ -159,11 +162,16 @@ function render() {
   context.textContent = route.short + ' · ' + name;
   const today = dayKey(now);
   const offline = !navigator.onLine;
-  const live = !offline && fresh(trips, now, 300);
+  const live = !offline && fresh(trips, now, MAX_TRIP_AGE);
   const dates = [];
   if (board.modified) dates.push('GTFS ' + new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid',
     dateStyle: 'short', timeStyle: 'short' }).format(new Date(board.modified)));
-  if (trips?.timestamp) dates.push('última muestra ' + arrivalClock(trips.timestamp, now));
+  if (trips?.timestamp) {
+    const age = Math.max(0, Math.floor((now - trips.timestamp) / 60));
+    const operator = route.feed === 'bizkaibus' ? 'CTB' : 'Euskotren';
+    dates.push(operator + ' ' + arrivalClock(trips.timestamp, now, true) +
+      (age < 1 ? ' · hace menos de 1 min' : ' · hace ' + age + ' min'));
+  }
   updated.textContent = dates.join(' · ');
   const rows = upcoming(board, stop.value, direction.value, live ? trips : null, now);
   const notices = relevantAlerts(offline ? null : alerts, route.id, board, stop.value, direction.value, now, rows);
@@ -196,21 +204,30 @@ function render() {
     const item = element('li', '', 'arrival');
     const info = element('div', '');
     info.append(element('strong', row.destination));
-    const delay = Math.round((row.time - row.scheduled) / 60);
+    const deviation = row.time - row.scheduled;
     const labels = {
       scheduled: 'Programada',
-      live: delay > 0 ? 'Tiempo real · +' + delay + ' min' : 'Tiempo real',
+      live: 'Estimación oficial',
+      adjusted: 'Ajustada por Badator',
       cancel: 'Cancelada en esta parada',
     };
     info.append(element('span', labels[row.kind], 'pill ' + row.kind));
+    if (deviation) {
+      const absolute = Math.abs(deviation);
+      const duration = [Math.floor(absolute / 60) ? Math.floor(absolute / 60) + ' min' : '',
+        absolute % 60 ? absolute % 60 + ' s' : ''].filter(Boolean).join(' ');
+      info.append(element('p', (deviation > 0 ? 'Retraso de ' : 'Adelanto de ') + duration, 'timing-detail'));
+    }
     const eta = element('div', '', 'eta');
     const minutes = Math.max(0, Math.ceil((row.time - now) / 60));
     const countdown = minutes >= 60 ? Math.floor(minutes / 60) + ' h ' + (minutes % 60) + ' min' :
-      minutes === 0 ? 'Ahora' : minutes + ' min';
+      minutes === 0 ? 'Ahora' : row.time - now < 60 ? '<1 min' : minutes + ' min';
     if (row.kind !== 'cancel') eta.append(element('strong', countdown));
-    const time = element('time', arrivalClock(row.time, now));
+    const time = element('time', arrivalClock(row.time, now, row.kind === 'live'));
     time.dateTime = new Date(row.time * 1000).toISOString();
     eta.append(time);
+    if (deviation) eta.append(element('span', 'Horario ' +
+      arrivalClock(row.scheduled, now, row.kind === 'live'), 'timing-detail'));
     item.append(info, eta);
     list.append(item);
   }
