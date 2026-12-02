@@ -18,7 +18,7 @@ export function queryUrl(base, { mode, stop, line, destination }) {
   url.searchParams.set('parada', stop);
   if (line !== ALL_LINES) url.searchParams.set('linea', line);
   if (destination) url.searchParams.set('destino', destination);
-  url.hash = 'consulta';
+  url.hash = 'llegadas';
   return url.href;
 }
 

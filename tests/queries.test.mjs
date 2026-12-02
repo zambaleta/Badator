@@ -10,6 +10,7 @@ test('links preserve the project path and round-trip both scopes and Unicode', (
   for (const query of [broad, specific]) {
     const url = queryUrl(base, query);
     assert.equal(new URL(url).pathname, '/Badator/');
+    assert.equal(new URL(url).hash, '#llegadas');
     assert.equal(new URL(url).searchParams.has('anterior'), false);
     assert.deepEqual(readQuery(url), query);
   }
