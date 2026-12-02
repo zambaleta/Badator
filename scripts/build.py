@@ -18,14 +18,23 @@ from realtime import decode
 
 BASE = "https://opendata.euskadi.eus/transport/moveuskadi"
 CTB = "https://baliabideak.bizkaia.eus/Bizkaibus/GTFSRealTime"
+CTB_REALTIME = "https://ctb-gtfs-rt.s3.eu-south-2.amazonaws.com"
 STATIC = {
     "bizkaibus": "https://ctb-gtfs.s3.eu-south-2.amazonaws.com/bizkaibus.zip",
     "euskotren": f"{BASE}/euskotren/gtfs_euskotren.zip",
+    "metro": "https://ctb-gtfs.s3.eu-south-2.amazonaws.com/metrobilbao.zip",
 }
 LIVE = {
     "bizkaibus": (f"{CTB}/FeedTripUpdates.pb", f"{CTB}/FeedAlerts.pb"),
     "euskotren": (f"{BASE}/euskotren/gtfsrt_euskotren_trip_updates.pb",
                   f"{BASE}/euskotren/gtfsrt_euskotren_alerts.pb"),
+    "metro": (f"{CTB_REALTIME}/metro-bilbao-trip-updates.pb",
+              f"{CTB_REALTIME}/metro-bilbao-service-alerts.pb"),
+}
+# Parent station identifiers in the published Metro Bilbao GTFS.
+METRO_BRANCHES = {
+    "L1": ("Plentzia", frozenset(str(n) for n in range(14, 31))),
+    "L2": ("Kabiezes", frozenset(str(n) for n in range(32, 43))),
 }
 RAIL_LINES = {"E1", "E3", "E3a", "E4", "L3"}
 RAIL_ZONES = {"2", "3", "4", "6", "7", "8", "18"}
@@ -62,6 +71,8 @@ def seconds(value):
 
 
 def mode_for(feed, route):
+    if feed == "metro":
+        return feed if route["route_type"] == "1" else None
     if feed == "bizkaibus":
         return feed if route["route_type"] == "3" else None
     if route["agency_id"] == "ES:Euskotren:Operator:EUS_TrBi:" and route["route_type"] == "0":
@@ -69,6 +80,35 @@ def mode_for(feed, route):
     if route["route_short_name"] in RAIL_LINES and route["route_type"] == "2":
         return "euskotren"
     return None
+
+
+def calendar_coverage(info, calendar):
+    dates = [date for start, end, _, _ in calendar.values() for date in (start, end) if date]
+    dates.extend(date for _, _, _, exceptions in calendar.values()
+                 for date, change in exceptions.items() if change == 1)
+    return (info.get("feed_start_date") or min(dates, default=""),
+            info.get("feed_end_date") or max(dates, default=""))
+
+
+def metro_views(boards, used_trips, routes):
+    """Add branch filters while preserving every trip in the combined timetable."""
+    for route_id, board in list(boards.items()):
+        route = routes[route_id]
+        route.update(route_short_name="L1 y L2", route_long_name="Todas las circulaciones", preferred=True)
+        for label, (terminal, branch) in METRO_BRANCHES.items():
+            branch_trips = {event[0] for station_id in branch & board.keys()
+                            for event in board[station_id][2]}
+            if not branch_trips:
+                raise ValueError(f"No Metro Bilbao trips for branch {label}")
+            view_id = f"{route_id}-{label}"
+            routes[view_id] = {**route, "route_short_name": label, "route_long_name": f"Ramal de {terminal}",
+                               "preferred": False}
+            boards[view_id] = {}
+            for station_id, (name, code, events) in board.items():
+                selected = [event for event in events if event[0] in branch_trips]
+                if selected:
+                    boards[view_id][station_id] = [name, code, selected]
+            used_trips[view_id] = {trip: used_trips[route_id][trip] for trip in branch_trips}
 
 
 def compile_feed(feed, payload, modified, output, today):
@@ -79,9 +119,6 @@ def compile_feed(feed, payload, modified, output, today):
         if "frequencies.txt" in archive.namelist():
             raise ValueError("This importer requires explicit GTFS trips")
         info = next(rows(archive, "feed_info", True), {})
-        first, last = info.get("feed_start_date"), info.get("feed_end_date")
-        if not first or not last or last <= today:
-            raise ValueError(f"Check feed coverage {first}–{last}")
         routes = {r["route_id"]: r for r in rows(archive, "routes") if mode_for(feed, r)}
         trips = {t["trip_id"]: t for t in rows(archive, "trips") if t["route_id"] in routes}
         stops = {s["stop_id"]: s for s in rows(archive, "stops")}
@@ -90,6 +127,10 @@ def compile_feed(feed, payload, modified, output, today):
         for exception in rows(archive, "calendar_dates", True):
             service = calendar.setdefault(exception["service_id"], ["", "", [0]*7, {}])
             service[3][exception["date"]] = int(exception["exception_type"])
+        first, last = calendar_coverage(info, calendar)
+        if not first or not last or last <= today:
+            raise ValueError(f"Check feed coverage {first}–{last}")
+        default_agency = next(rows(archive, "agency"), {}).get("agency_id", "")
         boards = {route: {} for route in routes}
         used_trips = {route: {} for route in routes}
         for event in rows(archive, "stop_times"):
@@ -113,9 +154,9 @@ def compile_feed(feed, payload, modified, output, today):
                 station["stop_name"], station.get("stop_code") or "", []
             ])[2].append([trip_id, stop_id, int(event["stop_sequence"]), seconds(arrival), destination])
             used_trips[route_id][trip_id] = [trip["service_id"], trip["direction_id"]]
+        if feed == "metro":
+            metro_views(boards, used_trips, routes)
         catalog = []
-        all_names = {r["route_id"]: r["route_short_name"] or r["route_long_name"]
-                     for r in rows(archive, "routes")}
         for route_id, board in boards.items():
             if not board:
                 continue
@@ -126,12 +167,13 @@ def compile_feed(feed, payload, modified, output, today):
             filename = f"routes/{feed}-{version}/{sha256(route_id.encode()).hexdigest()[:16]}.json.gz"
             write_json(output / filename, {
                 "stops": board, "trips": route_trips, "services": services, "maxTime": max_time,
-                "first": first, "last": last, "modified": modified, "agency": route["agency_id"],
-                "type": int(route["route_type"]),
+                "first": first, "last": last, "modified": modified, "agency": route.get("agency_id") or default_agency,
+                "type": int(route["route_type"]), "sourceRoute": route["route_id"],
             })
             catalog.append({"id": route_id, "mode": mode_for(feed, route),
-                            "short": all_names[route_id], "name": route["route_long_name"],
-                            "file": filename, "feed": feed})
+                            "short": route["route_short_name"] or route["route_long_name"],
+                            "name": route["route_long_name"], "file": filename, "feed": feed,
+                            "preferred": route.get("preferred", False)})
     if not catalog or (feed == "euskotren" and {r["mode"] for r in catalog} != {"euskotren", "tranvia"}):
         raise ValueError(f"Missing operator or mode for {feed}")
     print(f"{feed}: {len(catalog)} routes, GTFS {first}–{last}, version {info.get('feed_version')}", flush=True)

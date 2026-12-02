@@ -39,13 +39,14 @@ h1 em { font-style: normal; color: var(--lime); }
 .dashboard { display: grid; grid-template-columns: minmax(295px, .82fr) minmax(0, 1.45fr); gap: 22px; align-items: start; position: relative; margin-top: -26px; }
 .panel { background: #fff; border: 1px solid var(--line); border-radius: 22px; padding: clamp(18px, 3vw, 28px); box-shadow: 0 12px 28px #233c2c0a; }
 h2 { font-size: 1.43rem; letter-spacing: -.045em; line-height: 1.2; }
-.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 20px 0; }
+.modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 20px 0; }
 .modes button { display: grid; justify-items: center; align-content: center; min-height: 66px; gap: 6px; background: var(--paper); border: 1px solid transparent; border-radius: 10px; padding: 6px 2px; font-size: .79rem; font-weight: 700; }
 .modes button[aria-pressed=true] { background: var(--lime); border-color: #b7d75e; }
 .vehicle { display: block; width: 18px; height: 16px; border: 2px solid currentColor; border-radius: 4px; position: relative; margin-bottom: 2px; }
 .vehicle::before { content: ""; position: absolute; inset: 5px 0 auto; border-top: 2px solid; }
 .vehicle::after { content: ""; position: absolute; bottom: -4px; left: 2px; width: 3px; height: 4px; background: currentColor; box-shadow: 7px 0 currentColor; }
 .vehicle.rail { border-radius: 7px 7px 4px 4px; }
+.vehicle.metro { border-radius: 50% 50% 4px 4px; }
 .vehicle.tram::after { width: 10px; height: 2px; box-shadow: none; bottom: -5px; }
 label { display: block; font-size: .83rem; font-weight: 740; margin: 15px 0 5px; }
 input, select { width: 100%; min-height: 43px; padding: 7px 10px; border: 1px solid #cdd9ce; border-radius: 8px; background: #fcfdfb; }

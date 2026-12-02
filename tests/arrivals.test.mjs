@@ -105,3 +105,14 @@ test('a later NO_DATA or mismatched stop blocks upstream delay propagation', () 
   stops[1] = ['mid', 2, 1, null, null];
   assert.equal(upcoming(board, 'station', '', live, now)[0].kind, 'adjusted');
 });
+
+test('Metro predictions without sequence require a unique platform in the trip', () => {
+  const now = stamp('2026-12-02T13:58:00Z');
+  const board = schedule(15 * 3600);
+  const live = { timestamp: now - 20, items: [['trip', '', 0, now - 25,
+    [['quay', null, 0, now + 240, null]]]] };
+  assert.equal(upcoming(board, 'station', '', live, now)[0].kind, 'live');
+  const loop = schedule(15 * 3600);
+  loop.stops.station[2].push(['trip', 'quay', 7, 15 * 3600 + 300, 'Destino']);
+  assert.ok(upcoming(loop, 'station', '', live, now).every(row => row.kind === 'scheduled'));
+});

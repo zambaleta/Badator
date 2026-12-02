@@ -2,7 +2,7 @@
 
 **Creado con inteligencia artificial.** Badator fue desarrollado con **Codex de OpenAI**, basado en el modelo **GPT-6**.
 
-Badator reúne las próximas llegadas del **tranvía de Bilbao**, **Bizkaibus** y los servicios ferroviarios de **Euskotren en Bizkaia**. Es una web gratuita, independiente y sin registro. Busca una línea y una parada, selecciona el destino y consulta las próximas seis llegadas.
+Badator reúne las próximas llegadas del **tranvía de Bilbao**, **Bizkaibus**, los servicios ferroviarios de **Euskotren en Bizkaia** y **Metro Bilbao (L1 y L2)**. Es una web gratuita, independiente y sin registro. Busca una línea y una parada, selecciona el destino y consulta las próximas seis llegadas.
 
 - Hora local de Bizkaia y cuenta atrás en minutos.
 - Distinción por llegada entre horario programado, estimación oficial, ajuste calculado por Badator y cancelación. Las llegadas con adelanto o retraso muestran la diferencia y su hora programada.
@@ -12,7 +12,7 @@ Badator reúne las próximas llegadas del **tranvía de Bilbao**, **Bizkaibus** 
 
 ## Ejecución local
 
-Requiere Python 3.11 o posterior con datos de zona horaria IANA, Node.js 20 o posterior para las pruebas y un navegador actual. La primera compilación descarga los dos GTFS oficiales y consulta los feeds dinámicos.
+Requiere Python 3.11 o posterior con datos de zona horaria IANA, Node.js 20 o posterior para las pruebas y un navegador actual. La primera compilación descarga los GTFS oficiales y consulta los feeds dinámicos.
 
 ```sh
 python3 scripts/build.py all
@@ -51,6 +51,7 @@ El workflow vuelve a ejecutarse con cambios en `main` y admite ejecución manual
 
 ## Límites
 
+- Metro Bilbao incluye la vista conjunta de todas las circulaciones y filtros por los ramales de Plentzia (L1) y Kabiezes (L2). Los servicios que solo recorren el tramo compartido se consultan en la vista conjunta.
 - El filtrado geográfico ferroviario incluye E1, E3, E3a, E4 y L3, con paradas en Bizkaia. Conserva el nombre oficial del destino aunque quede fuera del territorio.
 - El horario depende del rango de vigencia publicado. Los días festivos se resuelven mediante las excepciones oficiales del GTFS.
 - El navegador deja de usar estimaciones de más de cinco minutos. CORS impide consultar directamente los feeds comprobados y GitHub no garantiza la puntualidad de los trabajos ni la propagación inmediata de Pages. Por ello, es habitual ver horarios programados entre muestras recientes.

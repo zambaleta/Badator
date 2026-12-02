@@ -11,6 +11,7 @@ const status = $('status');
 const refresh = $('refresh');
 const boards = new Map();
 const snapshots = new Map();
+const providers = { bizkaibus: 'CTB', euskotren: 'Euskotren', metro: 'Metro Bilbao / CTB' };
 const collator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 const normalized = text => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
 const currentTime = () => Math.floor(Date.now() / 1000);
@@ -58,6 +59,9 @@ function renderLines() {
     .sort((a, b) => collator.compare(a[1], b[1]));
   choices(line, lines, lines.length ? 'Selecciona una línea' : 'Sin coincidencias', line.value);
   if (!line.value && lines.length === 1) line.value = lines[0][0];
+  if (!line.value && !query) {
+    line.value = catalog.find(r => r.mode === mode && r.preferred)?.id || '';
+  }
 }
 
 function renderStops() {
@@ -168,13 +172,13 @@ function render() {
     dateStyle: 'short', timeStyle: 'short' }).format(new Date(board.modified)));
   if (trips?.timestamp) {
     const age = Math.max(0, Math.floor((now - trips.timestamp) / 60));
-    const operator = route.feed === 'bizkaibus' ? 'CTB' : 'Euskotren';
+    const operator = providers[route.feed];
     dates.push(operator + ' ' + arrivalClock(trips.timestamp, now, true) +
       (age < 1 ? ' · hace menos de 1 min' : ' · hace ' + age + ' min'));
   }
   updated.textContent = dates.join(' · ');
   const rows = upcoming(board, stop.value, direction.value, live ? trips : null, now);
-  const notices = relevantAlerts(offline ? null : alerts, route.id, board, stop.value, direction.value, now, rows);
+  const notices = relevantAlerts(offline ? null : alerts, board.sourceRoute || route.id, board, stop.value, direction.value, now, rows);
   const signature = JSON.stringify([route.id, stop.value, direction.value, notices]);
   if (signature !== alertSignature) {
     alertSignature = signature;

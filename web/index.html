@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#122b24">
-  <meta name="description" content="Próximas llegadas del tranvía de Bilbao, Bizkaibus y Euskotren en Bizkaia.">
+  <meta name="description" content="Próximas llegadas del tranvía de Bilbao, Bizkaibus, Euskotren y Metro Bilbao.">
   <title>Badator · Próximas llegadas en Bizkaia</title>
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
@@ -23,7 +23,7 @@
       <div class="wrap intro">
         <p class="eyebrow"><span aria-hidden="true"></span> TRANSPORTE PÚBLICO DE BIZKAIA</p>
         <h1>Tu próxima <em>parada.</em></h1>
-        <p>Consulta cuándo llega tu tranvía, autobús o tren.</p>
+        <p>Consulta cuándo llega tu tranvía, autobús, tren o metro.</p>
         <div class="diagram" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       </div>
     </section>
@@ -34,6 +34,7 @@
           <button type="button" data-mode="tranvia" aria-pressed="true"><span class="vehicle tram" aria-hidden="true"></span>Tranvía</button>
           <button type="button" data-mode="bizkaibus" aria-pressed="false"><span class="vehicle bus" aria-hidden="true"></span>Bizkaibus</button>
           <button type="button" data-mode="euskotren" aria-pressed="false"><span class="vehicle rail" aria-hidden="true"></span>Euskotren</button>
+          <button type="button" data-mode="metro" aria-pressed="false"><span class="vehicle metro" aria-hidden="true"></span>Metro Bilbao</button>
         </div>
         <label for="line-search">Línea</label>
         <input id="line-search" type="search" placeholder="Buscar línea" autocomplete="off" disabled>
@@ -72,6 +73,10 @@
           <a href="https://opendata.euskadi.eus/general/-/informacion-legal-opendata/">Aviso legal de Open Data Euskadi</a></p>
         <p><strong>Estimaciones e incidencias de Bizkaibus:</strong> Consorcio de Transportes de Bizkaia y Diputación Foral de Bizkaia. Convertimos GTFS-Realtime a JSON y cruzamos sus identificadores con el horario GTFS. Las estimaciones oficiales y los ajustes calculados por Badator aparecen con etiquetas distintas.
           <a href="https://data.ctb.eus/dataset/bizkaibus-viajes-alertas-retrasos-online">Catálogo CTB</a> ·
+          <a href="https://creativecommons.org/licenses/by/4.0/deed.es">CC BY 4.0</a></p>
+        <p><strong>Metro Bilbao (L1 y L2):</strong> Metro Bilbao y Consorcio de Transportes de Bizkaia. Convertimos GTFS y GTFS-Realtime a JSON, agrupamos andenes y añadimos filtros por ramal sin cambiar los horarios oficiales.
+          <a href="https://data.ctb.eus/dataset/horario-metro-bilbao">Horarios</a> ·
+          <a href="https://data.ctb.eus/dataset/metro-bilbao-online">Estimaciones y alertas</a> ·
           <a href="https://creativecommons.org/licenses/by/4.0/deed.es">CC BY 4.0</a></p>
         <p>La licencia MIT del código es independiente de las condiciones de uso de los datos. <a href="https://github.com/zambaleta/Badator">Código y documentación</a></p>
       </div>
